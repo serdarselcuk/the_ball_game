@@ -12,10 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -23,63 +19,38 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.allfreeapps.theballgame.R
 import com.allfreeapps.theballgame.model.GameState
+import com.allfreeapps.theballgame.model.GameUiState
 import com.allfreeapps.theballgame.ui.composables.coreAppComposables.AnimatedBallButton
-import com.allfreeapps.theballgame.viewModels.BallGameViewModel
-
-@Composable
-fun PortraitView(
-    viewModel: BallGameViewModel,
-    modifier: Modifier = Modifier,
-    onSettingsClicked: () -> Unit
-) {
-    val isMuted by viewModel.isMuted.collectAsState()
-    val score by viewModel.score.collectAsState()
-    val upcomingBalls by viewModel.upcomingBalls.collectAsState()
-    val gameState by viewModel.state.collectAsState()
-
-    PortraitView(
-        modifier = modifier,
-        isMuted = isMuted,
-        score = score,
-        upcomingBalls = upcomingBalls,
-        gameState = gameState,
-        onSettingsClicked = onSettingsClicked,
-        { viewModel.playClickSound() },
-        { viewModel.changeSoundStatus() },
-        { viewModel.restartButtonOnClick() }
-    )
-
-}
+import com.allfreeapps.theballgame.utils.Markers
 
 @Composable
 fun PortraitView(
     modifier: Modifier = Modifier,
-    isMuted: Boolean,
-    score: Int,
-    upcomingBalls: Array<Int>,
-    gameState: GameState?,
+    uiState: GameUiState,
+    topScore: Int,
     onSettingsClicked: () -> Unit,
     playClickSound: () -> Unit,
     changeSoundStatus: () -> Unit,
-    restartButtonOnClick: () -> Unit
+    restartButtonOnClick: () -> Unit,
+    onCellClick: (Int) -> Unit,
+    onBallAnimationFinished: (Int, Markers) -> Unit
 ) {
-
     Column(
-        modifier,
+        modifier = modifier,
         verticalArrangement = Arrangement.Top,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Header(
             modifier = Modifier
-                .weight(0.25f)
+                .weight(0.2f)
                 .fillMaxWidth(),
-            fontSize = 12F,
+            fontSize = 12f,
             content = listOf(
                 {
                     MuteButton(
-                        Modifier.padding(1.dp),
-                        isMuted = isMuted,
-                        onToggleMute = { changeSoundStatus() }
+                        modifier = Modifier.padding(1.dp),
+                        isMuted = uiState.isMuted,
+                        onToggleMute = changeSoundStatus
                     )
                 },
                 {
@@ -92,74 +63,74 @@ fun PortraitView(
                             onSettingsClicked()
                         }
                     )
-                },
+                }
             ),
             isLandscape = false
         )
 
         AnimatedBallButton(
-            modifier = Modifier,
             targetSize = 90.dp,
             textOnTheBall = stringResource(
-                if (gameState == GameState.GAME_STARTED) R.string.restart_game
+                if (uiState.gameState == GameState.GAME_STARTED) R.string.restart_game
                 else R.string.start_game
             ),
-            onClick = {
-                restartButtonOnClick()
-            }
+            onClick = restartButtonOnClick
         )
-        Spacer(Modifier
-            .height(8.dp)
-            .fillMaxWidth())
+
+        Spacer(Modifier.height(8.dp))
+
         ComparableScoreLine(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.tertiary)
+                .background(MaterialTheme.colorScheme.tertiary),
+            score = uiState.score,
+            topScore = topScore
         )
-        // future ball and score board will be in same row
-        Spacer(Modifier
-            .height(4.dp)
-            .fillMaxWidth())
+
+        Spacer(Modifier.height(4.dp))
+
         Row(
             modifier = Modifier
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            ScoreBoard(
-                modifier = Modifier,
-                score = score
-            )
-            FutureBalls(
-                upcomingBalls = upcomingBalls,
-                modifier = Modifier
-            )
+            ScoreBoard(score = uiState.score)
+            FutureBalls(upcomingBalls = uiState.upcomingBalls)
         }
-        Spacer(Modifier
-            .height(8.dp)
-            .fillMaxWidth())
+
+        Spacer(Modifier.height(8.dp))
+
         Board(
-            Modifier
+            modifier = Modifier
                 .fillMaxWidth()
-                .weight(1F)
+                .weight(1f),
+            board = uiState.board,
+            gameSpeed = uiState.gameSpeed,
+            selectedBallIndex = uiState.selectedBallIndex,
+            onBallAnimationFinished = onBallAnimationFinished,
+            onCellClick = onCellClick
         )
     }
 }
 
-@Preview
+@Preview(showBackground = true)
 @Composable
 fun PortraitViewPreview() {
-    remember { mutableStateOf(false) }
     PortraitView(
         modifier = Modifier.fillMaxSize(),
-        isMuted = false,
-        score = 157,
-        upcomingBalls = Array(81) { 0 }.apply { this[2] = 1 },
-        gameState = GameState.GAME_STARTED,
+        uiState = GameUiState(
+            score = 157,
+            upcomingBalls = listOf(1, 2, 3),
+            gameState = GameState.GAME_STARTED
+        ),
+        topScore = 250,
         onSettingsClicked = {},
         playClickSound = {},
         changeSoundStatus = {},
-        restartButtonOnClick = {}
+        restartButtonOnClick = {},
+        onCellClick = {},
+        onBallAnimationFinished = { _, _ -> }
     )
 }
-

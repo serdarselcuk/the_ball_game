@@ -15,12 +15,12 @@ interface ScoreDao {
     @Insert
     suspend fun insertAll(vararg score: Score)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE) // Defines conflict strategy
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(score: Score)
 
     @Query("DELETE FROM scores WHERE id = :id")
-    fun delete(id: Int)
+    suspend fun delete(id: Int)
 
     @Query("DELETE FROM scores")
-    fun deleteAll()
+    suspend fun deleteAll()
 }

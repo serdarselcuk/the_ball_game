@@ -51,11 +51,8 @@ fun GameOverScreen(
     onSaveScoreClicked: () -> Unit,
     onSettingsClicked: () -> Unit = {},
 ) {
-    Box(
-        modifier = modifier
-    ) {
+    Box(modifier = modifier) {
         SavingScoreScreen(
-            modifier = modifier,
             score = score,
             onSaveScoreClicked = { username ->
                 viewModel.saveScoreClicked(username, score)
@@ -68,19 +65,18 @@ fun GameOverScreen(
             onSettingsClicked = {
                 viewModel.playClickSound()
                 onSettingsClicked()
-            },
+            }
         )
     }
 }
 
 @Composable
 fun SavingScoreScreen(
-    modifier: Modifier,
     score: Int,
     onSaveScoreClicked: (username: String) -> Unit,
     onSkipClicked: () -> Unit,
     onSettingsClicked: () -> Unit = {}
-){
+) {
     var username by remember { mutableStateOf("") }
     var displayedScore by remember { mutableIntStateOf(0) }
 

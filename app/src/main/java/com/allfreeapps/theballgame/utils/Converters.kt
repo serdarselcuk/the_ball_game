@@ -1,36 +1,45 @@
 package com.allfreeapps.theballgame.utils
 
-
 import android.util.Log
 import androidx.room.TypeConverter
-import java.text.SimpleDateFormat
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
 import java.util.Date
-import java.util.Locale.US
+import java.util.Locale
 
 class Converters {
-    private val new_formatter = SimpleDateFormat("MMM dd yyyy", US)
-    private val old_formatter = SimpleDateFormat("EEE MMM dd HH:mm:ss zzz yyyy", US)
+
+    companion object {
+        private const val TAG = "Converters"
+        private val NEW_FORMATTER: DateTimeFormatter =
+            DateTimeFormatter.ofPattern("MMM dd yyyy", Locale.US)
+        private val OLD_FORMATTER: DateTimeFormatter =
+            DateTimeFormatter.ofPattern("EEE MMM dd HH:mm:ss zzz yyyy", Locale.US)
+    }
 
     @TypeConverter
     fun dateToString(date: Date): String {
-        return new_formatter.format(date)
+        val localDate = date.toInstant().atZone(ZoneId.systemDefault()).toLocalDate()
+        return NEW_FORMATTER.format(localDate)
     }
 
     @TypeConverter
     fun stringToDate(value: String?): Date? {
-        return value?.let {
+        if (value.isNullOrBlank()) return null
+        return try {
+            val localDate = LocalDate.parse(value, NEW_FORMATTER)
+            Date.from(localDate.atStartOfDay(ZoneId.systemDefault()).toInstant())
+        } catch (_: DateTimeParseException) {
             try {
-                new_formatter.parse(it)
-            } catch (e: java.text.ParseException) {
-                Log.d("Converters", "Failed to parse date: '$value'", e)
-                try {
-                    old_formatter.parse(it)
-                }catch (e2: java.text.ParseException){
-                    Log.e("Converters", "Failed to parse date: '$value'", e2)
-                    null
-                }
+                val zonedDateTime = ZonedDateTime.parse(value, OLD_FORMATTER)
+                Date.from(zonedDateTime.toInstant())
+            } catch (e: DateTimeParseException) {
+                Log.e(TAG, "Failed to parse date: '$value'", e)
+                null
             }
         }
     }
-
 }

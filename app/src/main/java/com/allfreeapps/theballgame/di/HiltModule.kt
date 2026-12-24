@@ -2,37 +2,41 @@ package com.allfreeapps.theballgame.di
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStoreFile
+import com.allfreeapps.theballgame.game.BallGameEngine
+import com.allfreeapps.theballgame.logger.AppLogger
+import com.allfreeapps.theballgame.logger.AppLoggerImpl
 import com.allfreeapps.theballgame.service.AppDatabase
 import com.allfreeapps.theballgame.service.dao.ScoreDao
-import com.allfreeapps.theballgame.util.AppLoggerImpl
-import com.allfreeapps.theballgame.util.Applogger
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import javax.inject.Singleton
 
 @Module
 @InstallIn(SingletonComponent::class)
-class HiltModule {
+object HiltModule {
 
     @Provides
     @Singleton
-    fun provideDataStore(@ApplicationContext context: Context): DataStore<Preferences> {
+    fun provideDataStore(
+        @ApplicationContext context: Context,
+        @IoDispatcher ioDispatcher: CoroutineDispatcher
+    ): DataStore<Preferences> {
         return PreferenceDataStoreFactory.create(
-            corruptionHandler = androidx.datastore.core.handlers.ReplaceFileCorruptionHandler(
+            corruptionHandler = ReplaceFileCorruptionHandler(
                 produceNewData = { emptyPreferences() }
             ),
-//            migrations = listOf(androidx.datastore.migrations.SharedPreferencesMigration(context, YOUR_SHARED_PREFS_NAME_IF_MIGRATING)),
-            scope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
+            scope = CoroutineScope(SupervisorJob() + ioDispatcher),
             produceFile = { context.preferencesDataStoreFile("app_settings") }
         )
     }
@@ -50,10 +54,20 @@ class HiltModule {
 
     @Provides
     @Singleton
-    fun provideReleaseLogger(@ApplicationContext context: Context): Applogger {
-        val logger = AppLoggerImpl()
-        logger.initialize(context)
-        return logger
-    }
+    fun provideBallGameEngine(): BallGameEngine = BallGameEngine()
 
+    @Provides
+    @Singleton
+    fun provideAppLogger(
+        @ApplicationContext context: Context,
+        @ApplicationScope applicationScope: CoroutineScope,
+        @IoDispatcher ioDispatcher: CoroutineDispatcher
+    ): AppLogger {
+        return AppLoggerImpl(
+            applicationScope = applicationScope,
+            ioDispatcher = ioDispatcher
+        ).apply {
+            initialize(context)
+        }
+    }
 }

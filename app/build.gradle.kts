@@ -29,11 +29,14 @@ android {
     }
 
     signingConfigs {
-        create("release") { // Use create to define a signing config
-            storeFile = file(providers.gradleProperty("MYAPP_RELEASE_STORE_FILE").get())
-            storePassword = providers.gradleProperty("MYAPP_RELEASE_STORE_PASSWORD").get()
-            keyAlias = providers.gradleProperty("MYAPP_RELEASE_KEY_ALIAS").get()
-            keyPassword = providers.gradleProperty("MYAPP_RELEASE_KEY_PASSWORD").get()
+        create("release") {
+            val storePath = providers.gradleProperty("MYAPP_RELEASE_STORE_FILE").orNull
+            if (!storePath.isNullOrBlank()) {
+                storeFile = File(storePath)
+            }
+            storePassword = providers.gradleProperty("MYAPP_RELEASE_STORE_PASSWORD").orNull
+            keyAlias = providers.gradleProperty("MYAPP_RELEASE_KEY_ALIAS").orNull
+            keyPassword = providers.gradleProperty("MYAPP_RELEASE_KEY_PASSWORD").orNull
         }
     }
 
@@ -90,8 +93,8 @@ dependencies {
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.ui.tooling.preview)   // For Composable previews in Android Studio
     implementation(libs.androidx.material3)            // Material Design 3 components
-    implementation("androidx.compose.material:material-icons-core:1.6.0")
-    implementation("androidx.compose.material:material-icons-extended:1.6.0")
+    implementation("androidx.compose.material:material-icons-core")
+    implementation("androidx.compose.material:material-icons-extended")
 
     // Room (Persistence)
     implementation(libs.androidx.room.runtime)
@@ -100,8 +103,6 @@ dependencies {
 
     // Data store
     implementation(libs.androidx.datastore.preferences)
-    // WorkManager (Background Processing)
-    implementation(libs.androidx.work.runtime.ktx)
 
     // Unit Testing (test source set - runs on your local JVM)
     testImplementation(libs.junit)                     // JUnit 4 for unit tests
@@ -109,8 +110,6 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)   // For testing Coroutines
     testImplementation(libs.mockito.kotlin)            // Mockito for Kotlin
     testImplementation(libs.mockito.inline)            // Mockito inline mock maker
-    implementation(libs.androidx.media3.exoplayer)
-    implementation(libs.androidx.media3.common)
 
     // Instrumented Testing (androidTest source set - runs on an Android device/emulator)
     androidTestImplementation(libs.androidx.junit)     // AndroidX Test extensions for JUnit
