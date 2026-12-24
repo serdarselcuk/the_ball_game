@@ -1,61 +1,96 @@
-package com.allfreeapps.theballgame.util // Or your preferred package
+package com.allfreeapps.theballgame.logger
 
 import android.content.Context
 import android.util.Log
-import com.allfreeapps.theballgame.BuildConfig // Or your specific flag for enabling this logger
+import com.allfreeapps.theballgame.BuildConfig
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+import java.io.BufferedWriter
 import java.io.File
 import java.io.FileWriter
 import java.io.IOException
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.concurrent.atomic.AtomicBoolean
 
-
-class AppLoggerImpl : Applogger {
+class AppLoggerImpl(
+    private val applicationScope: CoroutineScope,
+    private val ioDispatcher: CoroutineDispatcher
+) : AppLogger {
 
     companion object {
-        private const val MAX_LOG_SIZE_BYTES = 1 * 1024 * 1024 // 1 MB
+        private const val MAX_LOG_SIZE_BYTES = 1 * 1024 * 1024L // 1 MB
         private const val LOG_FILE_NAME = "app_log.txt"
-        private const val TAG = "Applogger"
+        private const val TAG = "AppLogger"
+        private const val CHANNEL_CAPACITY = 256
+        private val TIMESTAMP_FORMATTER: DateTimeFormatter =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS")
     }
 
-    private var logWriter: FileWriter? = null
+    private data class LogEntry(
+        val line: String,
+        val flushImmediately: Boolean
+    )
+
+    private val initialized = AtomicBoolean(false)
+    private val logChannel = Channel<LogEntry>(
+        capacity = CHANNEL_CAPACITY,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
+
+    @Volatile
     private var currentLogFile: File? = null
-    private var isInitialized = false
-    private lateinit var appContext: Context // Store context after initialization
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     override fun initialize(context: Context) {
-        if (isInitialized) {
-            Log.w(TAG, "Logger already initialized.")
-            return
-        }
-        this.appContext =
-            context.applicationContext // Use applicatiFFapp_logOOon context to avoid leaks
+        if (!initialized.compareAndSet(false, true)) return
 
-        if (BuildConfig.DEBUG) {
-            Log.i(TAG, "Debug build detected, Applogger file logging will not be initialized.")
-        }
+        val appContext = context.applicationContext
+        val singleIoDispatcher = ioDispatcher.limitedParallelism(1)
 
-        try {
-            val logDir = File(this.appContext.filesDir, "logs")
-            if (!logDir.exists()) {
-                logDir.mkdirs()
+        applicationScope.launch(singleIoDispatcher) {
+            var writer: BufferedWriter? = null
+            try {
+                val logDir = File(appContext.filesDir, "logs")
+                if (!logDir.exists()) logDir.mkdirs()
+
+                var logFile = File(logDir, LOG_FILE_NAME)
+                if (logFile.exists() && logFile.length() > MAX_LOG_SIZE_BYTES) {
+                    val archiveFile =
+                        File(logDir, "${LOG_FILE_NAME}_old_${System.currentTimeMillis()}.txt")
+                    logFile.renameTo(archiveFile)
+                    logFile = File(logDir, LOG_FILE_NAME)
+                }
+
+                currentLogFile = logFile
+                writer = BufferedWriter(FileWriter(logFile, true))
+                val version = getAppVersion(appContext)
+                writer.write("${timestamp()} I/$TAG: Logger initialized. App Version: $version\n")
+                writer.flush()
+
+                var pendingWrites = 0
+                for (entry in logChannel) {
+                    writer.write(entry.line)
+                    pendingWrites++
+                    if (entry.flushImmediately || pendingWrites >= 16 || logChannel.isEmpty) {
+                        writer.flush()
+                        pendingWrites = 0
+                    }
+                }
+            } catch (e: IOException) {
+                Log.e(TAG, "File logger I/O failure", e)
+            } finally {
+                try {
+                    writer?.flush()
+                    writer?.close()
+                } catch (e: IOException) {
+                    Log.e(TAG, "Failed to close log writer", e)
+                }
             }
-            currentLogFile = File(logDir, LOG_FILE_NAME)
-
-            if (currentLogFile!!.exists() && currentLogFile!!.length() > MAX_LOG_SIZE_BYTES) {
-                val archiveFile =
-                    File(logDir, "${LOG_FILE_NAME}_old_${System.currentTimeMillis()}.txt")
-                currentLogFile!!.renameTo(archiveFile)
-                currentLogFile = File(logDir, LOG_FILE_NAME)
-            }
-
-            logWriter = FileWriter(currentLogFile!!, true) // Append mode
-            isInitialized = true
-            i(TAG, "ReleaseLogger initialized. App Version: ${getAppVersion(this.appContext)}")
-        } catch (e: IOException) {
-            Log.e(TAG, "Failed to initialize file logger", e)
-            isInitialized = false // Ensure it's marked as not initialized
         }
     }
 
@@ -69,11 +104,17 @@ class AppLoggerImpl : Applogger {
     }
 
     override fun i(tag: String, message: String) {
-        writeToLog("I", tag, message)
+        if (BuildConfig.DEBUG) {
+            Log.i(tag, message)
+        }
+        enqueue("I", tag, message, flushImmediately = false)
     }
 
     override fun w(tag: String, message: String) {
-        writeToLog("W", tag, message)
+        if (BuildConfig.DEBUG) {
+            Log.w(tag, message)
+        }
+        enqueue("W", tag, message, flushImmediately = false)
     }
 
     override fun e(tag: String, message: String, throwable: Throwable?) {
@@ -82,56 +123,25 @@ class AppLoggerImpl : Applogger {
         } else {
             message
         }
-        writeToLog("E", tag, fullMessage)
-    }
-
-    private fun writeToLog(level: String, tag: String, message: String) {
-        if (!isInitialized || logWriter == null) {
-            Log.w(
-                TAG,
-                "Logger not initialized or writer is null. Message lost: [$level/$tag] $message"
-            )
-            // Optionally, you could try to re-initialize or queue messages, but that adds complexity.
-            return
-        }
-
-        // Also log to Logcat for visibility during development/testing of this logger
         if (BuildConfig.DEBUG) {
-            when (level) {
-                "I" -> Log.i(tag, "[FILE_LOG] $message")
-                "W" -> Log.w(tag, "[FILE_LOG] $message")
-                "E" -> Log.e(tag, "[FILE_LOG] $message")
-                else -> Log.d(tag, "[FILE_LOG] $message")
-            }
+            Log.e(tag, message, throwable)
         }
-
-        logWriter?.let {
-            try {
-                val timestamp =
-                    SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.getDefault()).format(Date())
-                it.append("$timestamp $level/$tag: $message\n")
-                it.flush()
-            } catch (e: IOException) {
-                Log.e(TAG, "Error writing to log file", e)
-            }
-        }
+        enqueue("E", tag, fullMessage, flushImmediately = true)
     }
 
-    override fun getLogFile(): File? {
-        return if (isInitialized) currentLogFile else null
+    private fun enqueue(level: String, tag: String, message: String, flushImmediately: Boolean) {
+        if (!initialized.get()) return
+        val formattedLine = "${timestamp()} $level/$tag: $message\n"
+        logChannel.trySend(LogEntry(formattedLine, flushImmediately))
     }
+
+    private fun timestamp(): String = LocalDateTime.now().format(TIMESTAMP_FORMATTER)
+
+    override fun getLogFile(): File? = currentLogFile
 
     override fun close() {
-        if (!isInitialized) return
-        try {
-            logWriter?.flush()
-            logWriter?.close()
-        } catch (e: IOException) {
-            Log.e(TAG, "Error closing log writer", e)
-        } finally {
-            logWriter = null
-            isInitialized = false
-            Log.i(TAG, "AppLogger closed.")
+        if (initialized.compareAndSet(true, false)) {
+            logChannel.close()
         }
     }
 }

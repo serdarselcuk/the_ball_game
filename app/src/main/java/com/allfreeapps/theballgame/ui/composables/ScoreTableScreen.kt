@@ -33,17 +33,13 @@ fun ScoreTableScreen(
                 .fillMaxWidth()
                 .weight(1f),
             scores = allScores,
-            onDeleteClicked = { id ->
-                viewModel.deleteScore(id)
-            }
+            onDeleteClicked = viewModel::deleteScore
         )
         ButtonWithText(
             modifier = Modifier
                 .fillMaxWidth(0.5f)
                 .padding(vertical = 16.dp),
-            onclick = {
-                onCloseScoresClicked()
-            },
+            onclick = onCloseScoresClicked,
             buttonText = "Close"
         )
     }

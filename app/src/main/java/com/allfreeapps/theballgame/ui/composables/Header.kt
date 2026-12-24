@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -31,41 +32,43 @@ fun Header(
     content: List<@Composable () -> Unit>,
     isLandscape: Boolean = false,
     fontSize: Float = 24f
-
 ) {
-    val headerTextStyle = TextStyle(
-        fontStyle = FontStyle.Normal,
-        fontFamily = FontFamily.Monospace,
-        fontWeight = FontWeight.ExtraBold,
-        color = MaterialTheme.colorScheme.onPrimary,
-        fontSize = fontSize.sp,
-        shadow = Shadow(
-            color = MaterialTheme.colorScheme.inverseOnSurface,
-            offset = Offset(2f, 2f),
-            blurRadius = 4f
-        )
-    )
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
+    val inverseOnSurface = MaterialTheme.colorScheme.inverseOnSurface
+    val primary = MaterialTheme.colorScheme.primary
+    val surface = MaterialTheme.colorScheme.surface
 
-    val headerBackGroundBrush = Brush.linearGradient(
-        colors = listOf(
-            MaterialTheme.colorScheme.primary,
-            MaterialTheme.colorScheme.surface
-        ),
-        start = Offset(0f, 0f),
-        end = Offset(0f, Float.POSITIVE_INFINITY)
-    )
+    val headerTextStyle = remember(fontSize, onPrimary, inverseOnSurface) {
+        TextStyle(
+            fontStyle = FontStyle.Normal,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.ExtraBold,
+            color = onPrimary,
+            fontSize = fontSize.sp,
+            shadow = Shadow(
+                color = inverseOnSurface,
+                offset = Offset(2f, 2f),
+                blurRadius = 4f
+            )
+        )
+    }
+
+    val headerBackGroundBrush = remember(primary, surface) {
+        Brush.linearGradient(
+            colors = listOf(primary, surface),
+            start = Offset(0f, 0f),
+            end = Offset(0f, Float.POSITIVE_INFINITY)
+        )
+    }
 
     if (isLandscape) {
         Column(
-            modifier = modifier
-                .background(headerBackGroundBrush),
+            modifier = modifier.background(headerBackGroundBrush),
             verticalArrangement = Arrangement.SpaceEvenly,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             GameText(
-                modifier = Modifier.padding(
-                    start = 3.dp
-                ),
+                modifier = Modifier.padding(start = 3.dp),
                 text = stringResource(R.string.header_label).replace(" ", "\n"),
                 style = headerTextStyle
             )
@@ -75,9 +78,7 @@ fun Header(
                 verticalArrangement = Arrangement.Bottom,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Spacer(
-                    Modifier.weight(1f)
-                )
+                Spacer(Modifier.weight(1f))
                 for (item in content) {
                     item()
                 }
@@ -85,16 +86,12 @@ fun Header(
         }
     } else {
         Row(
-            modifier = modifier
-                .background(headerBackGroundBrush),
+            modifier = modifier.background(headerBackGroundBrush),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
-
             GameText(
-                modifier = Modifier.padding(
-                    start = 20.dp
-                ),
+                modifier = Modifier.padding(start = 20.dp),
                 text = stringResource(R.string.header_label),
                 style = headerTextStyle
             )
@@ -104,14 +101,11 @@ fun Header(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Spacer(
-                    Modifier.weight(1f)
-                )
+                Spacer(Modifier.weight(1f))
                 for (item in content) {
                     item()
                 }
             }
-
         }
     }
 }
@@ -120,27 +114,9 @@ fun Header(
     showBackground = true,
     uiMode = Configuration.UI_MODE_NIGHT_NO,
     name = "Header",
-    device = "spec:width=1800dp,height=800dp,dpi=240,orientation=landscape",
+    device = "spec:width=1800dp,height=800dp,dpi=240,orientation=landscape"
 )
 @Composable
-fun Preview() {
-
-    GameText(
-        modifier = Modifier.padding(
-            start = 50.dp
-        ),
-        text = stringResource(R.string.header_label),
-        style = TextStyle(
-            fontStyle = FontStyle.Italic,
-            fontFamily = FontFamily.SansSerif,
-            fontWeight = FontWeight.ExtraBold,
-            color = MaterialTheme.colorScheme.onSurface,
-            fontSize = 24.sp,
-            shadow = Shadow(
-                color = MaterialTheme.colorScheme.inverseOnSurface,
-                offset = Offset(2f, 2f),
-                blurRadius = 4f
-            )
-        )
-    )
+fun HeaderPreview() {
+    Header(content = emptyList(), isLandscape = true)
 }

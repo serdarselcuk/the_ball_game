@@ -81,10 +81,10 @@ fun MuteButton(
         val contentDesc: String
 
         if (isMuted) {
-            icon = Icons.Filled.MusicOff //painterResource(R.drawable.ic_muted_sount_icon)
+            icon = Icons.Filled.MusicOff
             contentDesc = "Unmute Sound"
         } else {
-            icon = Icons.Filled.MusicNote//painterResource(R.drawable.ic_sound_icon) as ImageVector
+            icon = Icons.Filled.MusicNote
             contentDesc = "Mute Sound"
         }
 
@@ -276,20 +276,7 @@ fun PreviewMuteSettingsButton() {
     SettingsButton(
         Modifier
             .height(50.dp)
-            .width(50.dp), onClick = {}
+            .width(50.dp),
+        onClick = {}
     )
-}
-
-
-@Preview(showBackground = true)
-@Composable
-fun PreviewMuteSkipButton() {
-//    SkipButton(onClick = {})
-}
-
-
-@Preview(showBackground = true)
-@Composable
-fun PreviewMuteDelteButton() {
-//    DeleteButton(onClicked = {})
 }

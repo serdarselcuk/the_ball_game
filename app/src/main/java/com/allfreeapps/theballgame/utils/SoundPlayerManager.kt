@@ -1,107 +1,96 @@
 package com.allfreeapps.theballgame.utils
 
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.SoundPool
 import androidx.annotation.RawRes
-import androidx.media3.common.MediaItem
-import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
 import com.allfreeapps.theballgame.R
+import com.allfreeapps.theballgame.di.ApplicationScope
+import com.allfreeapps.theballgame.di.IoDispatcher
+import com.allfreeapps.theballgame.logger.AppLogger
 import com.allfreeapps.theballgame.service.SettingsRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
-enum class SoundType( @RawRes val resourceId: Int) {
-
+enum class SoundType(@RawRes val resourceId: Int) {
     DEFAULT_TAP(R.raw.empty_tap),
     BUBBLE_EXPLODE(R.raw.bubble_explode),
     EMPTY_TAP(R.raw.filled_tap),
     FILLED_TAP(R.raw.bubble),
-    HISS(R.raw.hissing),
+    HISS(R.raw.hissing)
 }
 
 @Singleton
 class SoundPlayerManager @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsRepository,
+    private val appLogger: AppLogger,
+    @ApplicationScope applicationScope: CoroutineScope,
+    @IoDispatcher ioDispatcher: CoroutineDispatcher
 ) {
-    private val players = mutableMapOf<SoundType, ExoPlayer>()
+    companion object {
+        private const val TAG = "SoundPlayerManager"
+        private const val MAX_STREAMS = 5
+    }
 
-    private fun initialize(soundType: SoundType): Player {
-        return players.getOrPut(soundType) {
-            createAndConfigurePlayer(soundType)
+    private val soundIds = ConcurrentHashMap<SoundType, Int>()
+    private val loadedSoundIds = ConcurrentHashMap.newKeySet<Int>()
+
+    private val soundPool: SoundPool = SoundPool.Builder()
+        .setMaxStreams(MAX_STREAMS)
+        .setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_GAME)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+        )
+        .build()
+        .apply {
+            setOnLoadCompleteListener { _, sampleId, status ->
+                if (status == 0) {
+                    loadedSoundIds.add(sampleId)
+                } else {
+                    appLogger.w(TAG, "Failed to load sound sampleId=$sampleId, status=$status")
+                }
+            }
+        }
+
+    init {
+        applicationScope.launch(ioDispatcher) {
+            SoundType.entries.forEach { soundType ->
+                val sampleId = soundPool.load(context.applicationContext, soundType.resourceId, 1)
+                soundIds[soundType] = sampleId
+            }
         }
     }
 
-    private fun createAndConfigurePlayer(soundType: SoundType): ExoPlayer {
-        return ExoPlayer.Builder(context.applicationContext)
-            .build()
-            .apply {
-                val mediaItem = MediaItem.fromUri(
-                    "android.resource://${context.applicationContext.packageName}/${soundType.resourceId}"
-                )
-                setMediaItem(mediaItem)
-                playWhenReady = false // Don't play immediately
-                repeatMode = Player.REPEAT_MODE_OFF
-                volume = settingsRepository.getVolume(soundType).percentage * settingsRepository.getMasterVolume().percentage
-                prepare()
-            }
-    }
+    fun playBubbleExplodeSound(isMuted: Boolean) = playSound(isMuted, SoundType.BUBBLE_EXPLODE)
 
-    fun playBubbleExplodeSound(isMuted: Boolean) {
-        playSound(isMuted, SoundType.BUBBLE_EXPLODE)
-    }
+    fun playEmptyTapSound(isMuted: Boolean) = playSound(isMuted, SoundType.EMPTY_TAP)
 
-    fun playEmptyTapSound(isMuted: Boolean) {
-        playSound(isMuted, SoundType.EMPTY_TAP)
-    }
+    fun playFilledTapSound(isMuted: Boolean) = playSound(isMuted, SoundType.FILLED_TAP)
 
-    fun playFilledTapSound(isMuted: Boolean) {
-        playSound(isMuted, SoundType.FILLED_TAP)
-    }
+    fun playHissSound(isMuted: Boolean) = playSound(isMuted, SoundType.HISS)
 
-    fun playHissSound(isMuted: Boolean) {
-        playSound(isMuted, SoundType.HISS)
-    }
-
-    fun playClickSound(isMuted: Boolean) {
-        playSound(isMuted, SoundType.DEFAULT_TAP)
-    }
+    fun playClickSound(isMuted: Boolean) = playSound(isMuted, SoundType.DEFAULT_TAP)
 
     fun playSound(isMuted: Boolean, soundType: SoundType = SoundType.DEFAULT_TAP) {
         if (isMuted) return
-        (players[soundType] ?: initialize(soundType))
-         .apply {
-            seekTo(0)
-            play()
-        }
-
+        val sampleId = soundIds[soundType] ?: return
+        if (!loadedSoundIds.contains(sampleId)) return
+        val volume = settingsRepository.settings.value.effectiveVolumeFor(soundType)
+        if (volume <= 0f) return
+        soundPool.play(sampleId, volume, volume, 1, 0, 1f)
     }
 
     fun releaseAll() {
-        players.values.forEach { it.release() }
-        players.clear()
+        loadedSoundIds.clear()
+        soundIds.clear()
+        soundPool.release()
     }
-
-    // this overLoaded type is for only changing the volume of a specific sound
-    fun updateVolume(soundType: SoundType, newVolume: Int) {
-        updateVolume(soundType, newVolume.percentage * settingsRepository.getMasterVolume().percentage)
-    }
-
-    // this can be called if only sound is in float type and private for the class
-    // since it has to be calculated with master ans particular voice levels
-    private fun updateVolume(soundType: SoundType, newVolume: Float) {
-        players[soundType]?.volume = newVolume
-    }
-
-    fun updateAllVolumes(masterVolume: Int) {
-        SoundType.entries.forEach {
-            updateVolume(it,
-                settingsRepository.getVolume(it).percentage * masterVolume.percentage
-                )
-        }
-    }
-
-    private val Int.percentage: Float get() = this/100F
-
 }

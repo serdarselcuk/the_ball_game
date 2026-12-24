@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -23,7 +24,7 @@ fun GameText(
     fontStyle: FontStyle? = null,
     fontSize: TextUnit? = null,
     fontWeight: FontWeight? = null,
-    fontFamily: androidx.compose.ui.text.font.FontFamily? = null,
+    fontFamily: FontFamily? = null,
     letterSpacing: TextUnit = TextUnit.Unspecified,
     textDecoration: TextDecoration? = null,
     textAlign: TextAlign? = null,
@@ -44,7 +45,7 @@ fun GameText(
         fontSize = fontSize ?: style.fontSize,
         fontStyle = fontStyle ?: style.fontStyle,
         fontWeight = fontWeight ?: style.fontWeight,
-        fontFamily = fontFamily ?: fontFamily,
+        fontFamily = fontFamily ?: style.fontFamily,
         letterSpacing = letterSpacing,
         textDecoration = textDecoration,
         textAlign = textAlign,

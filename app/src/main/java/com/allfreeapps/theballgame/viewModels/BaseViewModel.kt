@@ -1,64 +1,45 @@
 package com.allfreeapps.theballgame.viewModels
 
 import androidx.lifecycle.ViewModel
-import com.allfreeapps.theballgame.model.GameState
-import com.allfreeapps.theballgame.util.Applogger
+import com.allfreeapps.theballgame.logger.AppLogger
+import com.allfreeapps.theballgame.service.SettingsRepository
 import com.allfreeapps.theballgame.utils.SoundPlayerManager
 import com.allfreeapps.theballgame.utils.Vibrator
-import com.allfreeapps.theballgame.viewModels.BallGameViewModel.Companion.REMOVE_BALLS_VIBRATION_DURATION
-import com.allfreeapps.theballgame.viewModels.BallGameViewModel.Companion.TAG
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 
 abstract class BaseViewModel(
     private val soundPlayerManager: SoundPlayerManager,
     private val vibrator: Vibrator,
-    protected val appLogger: Applogger
+    protected val settingsRepository: SettingsRepository,
+    protected val appLogger: AppLogger
 ) : ViewModel() {
-    abstract val isMuted: StateFlow<Boolean>
-    abstract val vibrationTurnedOn: StateFlow<Boolean>
-    abstract val errorState: StateFlow<Throwable?>
-    private val _state = MutableStateFlow<GameState?>(GameState.GAME_NOT_STARTED)
-    val state: StateFlow<GameState?> = _state
 
+    protected open val currentMutedState: Boolean
+        get() = settingsRepository.settings.value.isMuteOnStart
 
-    fun vibrate(duration: Long) {
-        if (vibrationTurnedOn.value) vibrator.vibrate(duration)
+    fun vibrate(durationMillis: Long) {
+        if (settingsRepository.settings.value.isVibrationTurnedOn) {
+            vibrator.vibrate(durationMillis)
+        }
     }
 
     fun playClickSound() {
-        soundPlayerManager.playClickSound(isMuted.value)
+        soundPlayerManager.playClickSound(currentMutedState)
     }
 
     fun playBubbleExplodeSound() {
-        vibrate(REMOVE_BALLS_VIBRATION_DURATION)
-        soundPlayerManager.playBubbleExplodeSound(isMuted.value)
+        vibrate(BallGameViewModel.REMOVE_BALLS_VIBRATION_DURATION)
+        soundPlayerManager.playBubbleExplodeSound(currentMutedState)
     }
 
     fun playEmptyTapSound() {
-        soundPlayerManager.playEmptyTapSound(isMuted.value)
+        soundPlayerManager.playEmptyTapSound(currentMutedState)
     }
 
     fun playFilledTapSound() {
-        soundPlayerManager.playFilledTapSound(isMuted.value)
+        soundPlayerManager.playFilledTapSound(currentMutedState)
     }
 
     fun playHissSound() {
-        soundPlayerManager.playHissSound(isMuted.value)
+        soundPlayerManager.playHissSound(currentMutedState)
     }
-
-
-    fun releaseSoundManagers() {
-        soundPlayerManager.releaseAll()
-    }
-
-    abstract fun logError(tag: String, exception: Exception)
-
-    fun setState(gameState: GameState) {
-        appLogger.i(TAG, "setState: $gameState")
-        _state.value = gameState
-    }
-
-    fun getState() = state.value
-
 }

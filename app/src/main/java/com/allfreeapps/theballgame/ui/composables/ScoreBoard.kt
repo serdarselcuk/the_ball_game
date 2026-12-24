@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -22,29 +23,29 @@ import androidx.compose.ui.unit.dp
 import com.allfreeapps.theballgame.R
 import com.allfreeapps.theballgame.model.entities.Score
 import com.allfreeapps.theballgame.ui.composables.coreAppComposables.GameText
-import java.text.SimpleDateFormat
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
 
-//TODO add remove all and individual records
+private val SCORE_DATE_FORMATTER: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("EEE MMM dd", Locale.getDefault())
+
 @Composable
 fun ScoresTable(
     modifier: Modifier = Modifier,
     scores: List<Score>,
-    onDeleteClicked: (Int?) -> Unit) {
-
+    onDeleteClicked: (Int?) -> Unit
+) {
     Column(modifier.background(MaterialTheme.colorScheme.background)) {
-
         if (scores.isEmpty()) {
             GameText(
-                stringResource(R.string.no_previous_scores_yet),
+                text = stringResource(R.string.no_previous_scores_yet),
                 modifier = Modifier.padding(16.dp)
             )
         } else {
-
-            // Table Header
             ScoreRow(
-                Modifier
+                modifier = Modifier
                     .wrapContentHeight()
                     .fillMaxWidth(),
                 playerName = stringResource(R.string.player),
@@ -55,30 +56,30 @@ fun ScoresTable(
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.onPrimary)
 
-            LazyColumn(
-                modifier = Modifier
-                    .weight(1f)
-            ) {
-                items(scores) { scoreItem ->
+            LazyColumn(modifier = Modifier.weight(1f)) {
+                items(
+                    items = scores,
+                    key = { score -> score.id ?: score.hashCode() }
+                ) { scoreItem ->
+                    val formattedDate = remember(scoreItem.date) { formatDate(scoreItem.date) }
                     ScoreRow(
-                        Modifier.wrapContentHeight(),
+                        modifier = Modifier.wrapContentHeight(),
                         playerName = scoreItem.firstName,
                         score = scoreItem.score.toString(),
-                        date = formatDate(scoreItem.date),
-                        onDeleteClicked = { scoreItem.id?.let { onDeleteClicked(it) } }
+                        date = formattedDate,
+                        onDeleteClicked = { scoreItem.id?.let(onDeleteClicked) }
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.onPrimary)
                 }
             }
         }
     }
-
 }
 
 private fun formatDate(date: Date): String {
-    return SimpleDateFormat("EEE MMM dd", Locale.getDefault()).format(date)
+    val localDate = date.toInstant().atZone(ZoneId.systemDefault()).toLocalDate()
+    return SCORE_DATE_FORMATTER.format(localDate)
 }
-
 
 @Composable
 fun ScoreRow(
@@ -89,10 +90,7 @@ fun ScoreRow(
     isHeader: Boolean = false,
     onDeleteClicked: () -> Unit = {}
 ) {
-
-
-    val style =
-        if (isHeader) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium
+    val style = if (isHeader) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium
     val fontWeight = if (isHeader) FontWeight.Bold else FontWeight.Normal
 
     Row(
@@ -127,47 +125,28 @@ fun ScoreRow(
             fontWeight = fontWeight,
             style = style
         )
-
         DeleteButton(
             modifier = Modifier
                 .weight(0.2f)
                 .padding(horizontal = 5.dp),
-            onClicked = { onDeleteClicked() }
+            onClicked = onDeleteClicked
         )
     }
 }
 
-val scores = listOf(
-    Score(
-        1, "player_1", "last name", 1224, Date()
-    ), Score(
-        2, "player_1", "last name", 1234, Date()
-    ), Score(
-        3, "player_3", "last name", 1244, Date()
-    )
-)
-
 @Preview(showBackground = true)
 @Composable
 fun PreviewScoreBoard() {
-    ScoresTable(modifier = Modifier
-        .height(12.dp)
-        .fillMaxWidth(),
-        scores = scores,
-        onDeleteClicked = { id->
-            println(id)
-        }
+    val sampleScores = listOf(
+        Score(1, "player_1", "", 1224, Date()),
+        Score(2, "player_2", "", 1234, Date()),
+        Score(3, "player_3", "", 1244, Date())
+    )
+    ScoresTable(
+        modifier = Modifier
+            .height(200.dp)
+            .fillMaxWidth(),
+        scores = sampleScores,
+        onDeleteClicked = {}
     )
 }
-
-
-@Preview(showBackground = true)
-@Composable
-fun PreviewEmptyScoreBoard() {
-    ScoresTable(modifier = Modifier, scores = emptyList(),
-        onDeleteClicked = { id ->
-            println(id)
-        }
-    )
-}
-

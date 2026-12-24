@@ -1,107 +1,78 @@
 package com.allfreeapps.theballgame.ui.composables
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.allfreeapps.theballgame.ui.theme.TheBallGameTheme
-import com.allfreeapps.theballgame.utils.getRadialGradientBrush
+import com.allfreeapps.theballgame.utils.createBallRadialGradient
 import com.allfreeapps.theballgame.utils.toBallColor
 
+private val FUTURE_BALL_SIZE = 24.dp
 
 @Composable
-    fun FutureBalls(
-        upcomingBalls: Array<Int>,
-        modifier: Modifier = Modifier,
-        isLandscape: Boolean = false
-    ) {
-
-        when (isLandscape) {
-            false -> {
-                Row(
-                    modifier.height(25.dp),
-                    horizontalArrangement = Arrangement.Start,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    CreateFutureBalls(upcomingBalls)
-                }
-            }
-
-            true -> {
-                Column(
-                    modifier.width(25.dp),
-                    verticalArrangement = Arrangement.Top,
-                    horizontalAlignment = Alignment.Start
-                ) {
-                    CreateFutureBalls(upcomingBalls)
-                }
-            }
+fun FutureBalls(
+    upcomingBalls: List<Int>,
+    modifier: Modifier = Modifier,
+    isLandscape: Boolean = false
+) {
+    if (isLandscape) {
+        Column(
+            modifier = modifier.width(25.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Top),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            FutureBallItems(upcomingBalls)
         }
-    }
-
-    @Composable
-    private fun CreateFutureBalls(upcomingBalls: Array<Int>) {
-        val ballDisplaySize = 24.dp
-
-        upcomingBalls.forEachIndexed { index, ballColorInt ->
-            val radialGradientBrush = LocalDensity.current.getRadialGradientBrush(
-                animatedSize = ballDisplaySize,
-                    baseColor = ballColorInt.toBallColor()
-                )
-
-            Box(
-                Modifier
-                    .size(ballDisplaySize)
-                    .clip(CircleShape)
-                    .background(
-                        brush = radialGradientBrush,
-                        shape = CircleShape
-                    )
-            )
-            if (index < upcomingBalls.size - 1) {
-                Spacer(modifier = Modifier.width(8.dp))
-            }
+    } else {
+        Row(
+            modifier = modifier.height(25.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.Start),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            FutureBallItems(upcomingBalls)
         }
-    }
-
-@Preview(
-    showBackground = true,
-    name = "FutureBalls Landscape (Device Spec)",
-    device = "spec:width=1800dp,height=800dp,dpi=240,orientation=portrait"
-)
-@Composable
-fun FutureBallsPreview() {
-
-    val score = arrayOf(687)
-    TheBallGameTheme {
-        FutureBalls(score)
     }
 }
 
-
-@Preview(
-    showBackground = true,
-    name = "FutureBalls Landscape (Device Spec)",
-    device = "spec:width=1800dp,height=800dp,dpi=240,orientation=landscape"
-)
 @Composable
-fun FutureBallsPreviewLandscape() {
+private fun FutureBallItems(upcomingBalls: List<Int>) {
+    upcomingBalls.forEach { ballColorInt ->
+        val baseColor = remember(ballColorInt) { ballColorInt.toBallColor() }
+        Spacer(
+            modifier = Modifier
+                .size(FUTURE_BALL_SIZE)
+                .drawWithCache {
+                    val brush = createBallRadialGradient(
+                        sizePx = size.minDimension,
+                        baseColor = baseColor
+                    )
+                    onDrawBehind {
+                        drawCircle(
+                            brush = brush,
+                            radius = size.minDimension / 2f,
+                            center = center
+                        )
+                    }
+                }
+        )
+    }
+}
 
-    val score = arrayOf(687)
+@Preview(showBackground = true)
+@Composable
+fun FutureBallsPreview() {
     TheBallGameTheme {
-        FutureBalls(score)
+        FutureBalls(listOf(1, 2, 3))
     }
 }

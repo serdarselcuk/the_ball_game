@@ -24,12 +24,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <activity
-            android:name=".ui.SettingsActivity"
-            android:exported="false"
-            android:label="@string/settings_activity"
-            android:parentActivityName=".ui.MainActivity"
-            android:theme="@style/Theme.TheBallGame" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -1,11 +1,9 @@
 package com.allfreeapps.theballgame.ui.composables
 
-import android.annotation.SuppressLint
 import android.content.res.Configuration
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -15,19 +13,19 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableFloatState
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -36,200 +34,186 @@ import com.allfreeapps.theballgame.BuildConfig
 import com.allfreeapps.theballgame.R
 import com.allfreeapps.theballgame.model.LearningMessages
 import com.allfreeapps.theballgame.model.entities.Score
-import com.allfreeapps.theballgame.util.Applogger
 import com.allfreeapps.theballgame.viewModels.BallGameViewModel
 import kotlin.math.abs
 
-@SuppressLint("UnusedBoxWithConstraintsScope")
 @Composable
 fun GameLayout(
     modifier: Modifier,
     viewModel: BallGameViewModel = hiltViewModel(),
     onSettingsClicked: () -> Unit = {},
-    gameOver: (int: Int) -> Unit = {}
+    gameOver: (Int) -> Unit = {}
 ) {
     val context = LocalContext.current
-    val appLogger = viewModel.getLogger()
-    val orientation = context.resources.configuration.orientation
+    val orientation = LocalConfiguration.current.orientation
+    val uiState by viewModel.uiState.collectAsState()
     val allScores by viewModel.allScores.collectAsState()
-    val scoresTableVisible = remember { mutableStateOf(false) }
-    val scoreTableIsFullSize = remember { mutableStateOf(false) }
+    val topScore = remember(allScores) { allScores.firstOrNull()?.score ?: 1 }
+
+    var scoresTableVisible by remember { mutableStateOf(false) }
+    var scoreTableIsFullSize by remember { mutableStateOf(false) }
+    var scoreColumnWeight by remember { mutableFloatStateOf(0.15f) }
+    var spacerWeight by remember { mutableFloatStateOf(1f) }
 
     LaunchedEffect(Unit) {
-        viewModel.pushLearningMessages(LearningMessages.BEFORE_START)
         viewModel.gameOverEvent.collect { finalScore ->
             gameOver(finalScore)
         }
     }
 
-    Column(
-        modifier = modifier
-    ) {
-        if (!scoreTableIsFullSize.value) {
+    Column(modifier = modifier) {
+        if (!scoreTableIsFullSize) {
             LearnerPopup(
-                Modifier,
-                Color.LightGray
+                modifier = Modifier,
+                color = Color.LightGray,
+                messages = uiState.learningMessages,
+                isFreshUser = uiState.isFreshUser,
+                onDontShowAgainChanged = { checked ->
+                    viewModel.setUserAsAFreshUser(!checked)
+                },
+                onNextClicked = viewModel::dismissCurrentLearningMessage,
+                onDismissAll = viewModel::clearLearningMessages
             )
-            when (orientation) {
-                Configuration.ORIENTATION_PORTRAIT -> {
-                    PortraitView(
-                        viewModel,
-                        Modifier.fillMaxSize(),
-                        onSettingsClicked
-                    )
-                }
 
+            val contentModifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+
+            when (orientation) {
                 Configuration.ORIENTATION_LANDSCAPE -> {
                     LandscapeView(
-                        viewModel,
-                        Modifier.fillMaxSize(),
-                        onSettingsClicked
+                        modifier = contentModifier,
+                        uiState = uiState,
+                        topScore = topScore,
+                        onSettingsClicked = onSettingsClicked,
+                        playClickSound = viewModel::playClickSound,
+                        changeSoundStatus = viewModel::toggleMute,
+                        restartButtonOnClick = viewModel::restartButtonOnClick,
+                        onCellClick = viewModel::onCellClick,
+                        onBallAnimationFinished = viewModel::onBallAnimationFinished
                     )
                 }
 
                 else -> {
-                    appLogger.i("GameLayout", "Unknown orientation")
+                    PortraitView(
+                        modifier = contentModifier,
+                        uiState = uiState,
+                        topScore = topScore,
+                        onSettingsClicked = onSettingsClicked,
+                        playClickSound = viewModel::playClickSound,
+                        changeSoundStatus = viewModel::toggleMute,
+                        restartButtonOnClick = viewModel::restartButtonOnClick,
+                        onCellClick = viewModel::onCellClick,
+                        onBallAnimationFinished = viewModel::onBallAnimationFinished
+                    )
                 }
             }
 
-            // send logs if debug or start learner if release
             ButtonWithText(
                 modifier = Modifier.padding(1.dp),
                 buttonText = if (BuildConfig.DEBUG) "Send Logs" else "learn",
                 onclick = {
-                    if (BuildConfig.DEBUG) viewModel.sendLogs(context)
-                    else {
-                        viewModel.pushLearningMessages(LearningMessages.BEFORE_START)
+                    if (BuildConfig.DEBUG) {
+                        viewModel.sendLogs(context)
+                    } else {
+                        viewModel.showLearningMessages(LearningMessages.BEFORE_START)
                         viewModel.setUserAsAFreshUser(true)
                     }
                 }
             )
         }
 
-        val weighOfScoreColumn = remember { mutableFloatStateOf(0.3f) }
-        val weightOfSpace2 = remember { mutableFloatStateOf(2f) }
-
         OpenableScoreBoard(
             modifier = Modifier
-                .weight(weighOfScoreColumn.floatValue)
+                .weight(if (scoreTableIsFullSize) 1f else scoreColumnWeight)
                 .fillMaxWidth(),
-            viewModel,
-            allScores,
-            weighOfScoreColumn,
-            weightOfSpace2,
-            scoreTableIsFullSize,
-            scoresTableVisible
+            allScores = allScores,
+            spacerWeight = spacerWeight,
+            scoresTableVisible = scoresTableVisible,
+            onDeleteScore = viewModel::deleteScore,
+            onOpenScoreboard = { makeFullSize ->
+                scoresTableVisible = true
+                scoreColumnWeight = 0.8f
+                spacerWeight = 0.05f
+                if (makeFullSize) {
+                    scoreTableIsFullSize = true
+                }
+            },
+            onCloseScoreboard = {
+                scoresTableVisible = false
+                scoreTableIsFullSize = false
+                scoreColumnWeight = 0.15f
+                spacerWeight = 1f
+            }
         )
     }
-
 }
 
 @Composable
 fun OpenableScoreBoard(
     modifier: Modifier,
-    viewModel: BallGameViewModel,
-    allScores: List<Score> = emptyList(),
-    weighOfScoreColumn: MutableFloatState,
-    weightOfSpace2: MutableFloatState,
-    scoreTableIsFullSize: MutableState<Boolean>,
-    scoresTableVisible: MutableState<Boolean>
+    allScores: List<Score>,
+    spacerWeight: Float,
+    scoresTableVisible: Boolean,
+    onDeleteScore: (Int?) -> Unit,
+    onOpenScoreboard: (makeFullSize: Boolean) -> Unit,
+    onCloseScoreboard: () -> Unit
 ) {
-    val appLogger = viewModel.getLogger()
-    val lastGestureInProgressTime = remember { mutableLongStateOf(0L) }
+    val lastGestureTime = remember { mutableLongStateOf(0L) }
 
     Column(
         modifier = modifier
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
-                    onDragStart = {
-                        appLogger.i("DragDebug", "Drag Start")
-                    },
                     onDragEnd = {
-                        appLogger.i("DragDebug", "Drag End")
-                        lastGestureInProgressTime.longValue = System.currentTimeMillis()
+                        lastGestureTime.longValue = System.currentTimeMillis()
                     },
                     onDragCancel = {
-                        appLogger.i("DragDebug", "Drag Cancel")
-                        lastGestureInProgressTime.longValue = System.currentTimeMillis()
+                        lastGestureTime.longValue = System.currentTimeMillis()
                     },
                     onVerticalDrag = { change: PointerInputChange, dragAmount: Float ->
-                        appLogger.i("DragDebug", "Drag Amount: $dragAmount")
-                        val currentTime = System.currentTimeMillis()
                         change.consume()
-                        if (abs(dragAmount) > 20) {
-                            if (currentTime - lastGestureInProgressTime.longValue < 500) {
-                                appLogger.i(
-                                    "DragDebug",
-                                    "Ignoring drag currentTime = $currentTime    " +
-                                            "lastGestureTime = ${lastGestureInProgressTime.longValue} " +
-                                            "differance = ${currentTime - lastGestureInProgressTime.longValue}"
-                                )
+                        if (abs(dragAmount) > 20f) {
+                            val currentTime = System.currentTimeMillis()
+                            if (currentTime - lastGestureTime.longValue < 500L) {
                                 return@detectVerticalDragGestures
                             }
-                            lastGestureInProgressTime.longValue = currentTime
-                            moveScoreBoardLine(
-                                dragAmount,
-                                appLogger,
-                                openScoreboard = {
-                                    scoresTableVisible.value = true
-                                    weighOfScoreColumn.floatValue = 1.5f
-                                    weightOfSpace2.floatValue = 0.1f
-
-                                },
-                                closeScoreboard = {
-                                    scoresTableVisible.value = false
-                                    scoreTableIsFullSize.value = false
-                                    weighOfScoreColumn.floatValue = 0.3f
-                                    weightOfSpace2.floatValue = 2f
-                                },
-                                scoreTableIsFullSize
-
-                            )
+                            lastGestureTime.longValue = currentTime
+                            if (dragAmount < -20f) {
+                                onOpenScoreboard(dragAmount < -45f)
+                            } else {
+                                onCloseScoreboard()
+                            }
                         }
                     }
                 )
             },
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Spacer(Modifier.weight(weightOfSpace2.floatValue))
+        if (!scoresTableVisible) {
+            Spacer(Modifier.weight(spacerWeight))
+        }
         Icon(
-            modifier = Modifier
-                .align(Alignment.CenterHorizontally),
-            imageVector = if (scoresTableVisible.value) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowUp,
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+            imageVector = if (scoresTableVisible) {
+                Icons.Default.KeyboardArrowDown
+            } else {
+                Icons.Default.KeyboardArrowUp
+            },
             contentDescription = stringResource(
-                if (scoresTableVisible.value) R.string.swipe_down_to_close
+                if (scoresTableVisible) R.string.swipe_down_to_close
                 else R.string.pull_up_for_scores
-            ),
-
             )
+        )
         Spacer(Modifier.height(4.dp))
-        if (scoresTableVisible.value) {
+        if (scoresTableVisible) {
             ScoresTable(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(0.7f),
+                    .weight(1f),
                 scores = allScores,
-                onDeleteClicked = { id ->
-                    viewModel.deleteScore(id)
-                }
+                onDeleteClicked = onDeleteScore
             )
         }
     }
-}
-
-fun moveScoreBoardLine(
-    dragAmount: Float,
-    appLogger: Applogger,
-    openScoreboard: () -> Unit,
-    closeScoreboard: () -> Unit,
-    scoreTableIsFullSize: MutableState<Boolean>
-) = if (dragAmount < -20) {
-    appLogger.i("DragDebug", "dragging effective, drag amount = $dragAmount")
-    openScoreboard()
-    if (dragAmount < -45) {
-        scoreTableIsFullSize.value = true
-    } else {
-    }
-} else {
-    closeScoreboard()
 }
